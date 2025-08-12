@@ -34,8 +34,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.Serializable;
+import java.net.MalformedURLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The main test element listener class of this library. Jmeter updates this
@@ -54,6 +56,8 @@ public class PrometheusListener extends CollectorElement<ListenerCollectorConfig
 	private static final Logger log = LoggerFactory.getLogger(PrometheusListener.class);
 
 	private transient PrometheusServer server = PrometheusServer.getInstance();
+
+    private PushGateway pushGateway;
 
 	private List<AbstractUpdater> updaters;
 
@@ -104,6 +108,7 @@ public class PrometheusListener extends CollectorElement<ListenerCollectorConfig
 	@Override
 	public void testEnded() {
 		try {
+            this.destroyPushGateway();
 			this.server.stop();
 		} catch (Exception e) {
 			log.error("Couldn't stop http server", e);
@@ -122,6 +127,29 @@ public class PrometheusListener extends CollectorElement<ListenerCollectorConfig
 	public void testEnded(String arg0) {
 		this.testEnded();
 	}
+
+    private void destroyPushGateway() {
+        if (Objects.nonNull(this.pushGateway)) {
+            this.pushGateway.finish();
+        }
+    }
+
+    private void configurePushGateway() {
+        boolean sendToPushGateway = getPropertyAsBoolean("sendToPushGateway", false);
+        log.info("Envio de métricas ao PushGateway está {}", sendToPushGateway ? "habilitado" : "desabilitado");
+        if (sendToPushGateway) {
+            try {
+                this.pushGateway = new PushGateway(
+                        getPropertyAsString("pushGatewayHost", "http://localhost:9091"),
+                        getPropertyAsString("jobName", "jmeter"),
+                        getPropertyAsInt("interval", 30)
+                );
+                this.pushGateway.start();
+            } catch (MalformedURLException e) {
+                log.error("Erro ao configurar PushGateway", e);
+            }
+        }
+    }
 
 	/*
 	 * (non-Javadoc)
@@ -144,6 +172,7 @@ public class PrometheusListener extends CollectorElement<ListenerCollectorConfig
 			log.error("Couldn't start http server", e);
 		}
 
+        this.configurePushGateway();
 	}
 
 	/*
