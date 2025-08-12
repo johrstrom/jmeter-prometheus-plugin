@@ -28,6 +28,7 @@ import org.apache.jmeter.visualizers.gui.AbstractListenerGui;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.swing.*;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +49,11 @@ public class PrometheusListenerGui extends AbstractListenerGui {
 
 	private ListenerCollectorTable table = new ListenerCollectorTable();
 	private Logger log = LoggerFactory.getLogger(PrometheusListenerGui.class);
+
+    private JCheckBox sendToPushGatewayCheckBox;
+    private JTextField jobNameField;
+    private JTextField pushGatewayHostField;
+    private JTextField intervalField;
 
 	public PrometheusListenerGui() {
 		super();
@@ -106,11 +112,25 @@ public class PrometheusListenerGui extends AbstractListenerGui {
 		//ele.getName() == null ? this.setName(ele.getName()) : this.setName(getStaticLabel());;
 		this.setName(ele.getName() == null ? getStaticLabel() : ele.getName());
 		this.setComment(ele.getComment() == null ? "" : ele.getComment());
+
+
+        String jobName = ele.getPropertyAsString("jobName");
+        String pushGatewayHost = ele.getPropertyAsString("pushGatewayHost");
+        String interval = ele.getPropertyAsString("interval");
+        String sendToPushGateway = ele.getPropertyAsString("sendToPushGateway");
+
+        sendToPushGatewayCheckBox.setSelected("true".equals(sendToPushGateway));
+        jobNameField.setText(jobName);
+        pushGatewayHostField.setText(pushGatewayHost);
+        intervalField.setText(interval);
+        updatePushGatewayFieldsState();
 	}
 
 	@Override
 	public TestElement createTestElement() {
 		PrometheusListener listener = new PrometheusListener();
+
+        setPushGatewayProperties(listener);
 
 		listener.setProperty(TestElement.GUI_CLASS, PrometheusListenerGui.class.getName());
 		listener.setProperty(TestElement.TEST_CLASS, PrometheusListener.class.getName());
@@ -119,13 +139,84 @@ public class PrometheusListenerGui extends AbstractListenerGui {
 		return listener;
 	}
 
-	private void init() {
-		this.setLayout(new BorderLayout(0, 5));
-		this.add(makeTitlePanel(), BorderLayout.NORTH);
-		this.add(this.table, BorderLayout.CENTER);
-	}
+    private void init() {
+        this.setLayout(new BorderLayout(0, 10)); // Aumentei o espaçamento vertical
+        this.add(makeTitlePanel(), BorderLayout.NORTH);
 
-	@Override
+        sendToPushGatewayCheckBox = new JCheckBox("Enviar para Pushgateway?");
+        sendToPushGatewayCheckBox.addActionListener(e -> updatePushGatewayFieldsState());
+
+        jobNameField = new JTextField(20);
+        pushGatewayHostField = new JTextField(20);
+        intervalField = new JTextField(10);
+
+        JPanel mainPanel = new JPanel();
+        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
+
+        JPanel pushGatewayPanel = new JPanel();
+        pushGatewayPanel.setLayout(new GridBagLayout());
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(5, 5, 5, 5);
+
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.gridwidth = 2;
+        gbc.anchor = GridBagConstraints.WEST;
+        pushGatewayPanel.add(sendToPushGatewayCheckBox, gbc);
+
+        gbc.gridwidth = 1;
+
+        gbc.gridx = 0;
+        gbc.gridy = 1;
+        gbc.anchor = GridBagConstraints.WEST;
+        gbc.fill = GridBagConstraints.NONE;
+        gbc.weightx = 0;
+        pushGatewayPanel.add(new JLabel("Job Name:"), gbc);
+
+        gbc.gridx = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
+        pushGatewayPanel.add(jobNameField, gbc);
+
+        gbc.gridx = 0;
+        gbc.gridy = 2;
+        gbc.fill = GridBagConstraints.NONE;
+        gbc.weightx = 0;
+        pushGatewayPanel.add(new JLabel("Pushgateway Host:"), gbc);
+
+        gbc.gridx = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
+        pushGatewayPanel.add(pushGatewayHostField, gbc);
+
+        gbc.gridx = 0;
+        gbc.gridy = 3;
+        gbc.fill = GridBagConstraints.NONE;
+        gbc.weightx = 0;
+        pushGatewayPanel.add(new JLabel("Interval (em segundos):"), gbc);
+
+        gbc.gridx = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
+        pushGatewayPanel.add(intervalField, gbc);
+
+        mainPanel.add(pushGatewayPanel);
+        mainPanel.add(new JScrollPane(table));
+
+        add(mainPanel, BorderLayout.CENTER);
+
+        updatePushGatewayFieldsState();
+    }
+
+
+    private void updatePushGatewayFieldsState() {
+        boolean isEnabled = sendToPushGatewayCheckBox.isSelected();
+        jobNameField.setEnabled(isEnabled);
+        pushGatewayHostField.setEnabled(isEnabled);
+        intervalField.setEnabled(isEnabled);
+    }
+
+    @Override
 	public void modifyTestElement(TestElement ele) {
 		if (!(ele instanceof CollectorElement)) {
 			return;
@@ -138,12 +229,33 @@ public class PrometheusListenerGui extends AbstractListenerGui {
 
 		config.setName(this.getName());
 		config.setComment(this.getComment());
-	}
 
-	@Override
+        setPushGatewayProperties(ele);
+    }
+
+    private void setPushGatewayProperties(TestElement ele) {
+        ele.setProperty("sendToPushGateway", sendToPushGatewayCheckBox.isSelected());
+        if (sendToPushGatewayCheckBox.isSelected()) {
+            ele.setProperty("jobName", jobNameField.getText());
+            ele.setProperty("pushGatewayHost", pushGatewayHostField.getText());
+            ele.setProperty("interval", intervalField.getText());
+        } else {
+            ele.setProperty("jobName", "");
+            ele.setProperty("pushGatewayHost", "");
+            ele.setProperty("interval", "");
+        }
+    }
+
+    @Override
 	public void clearGui() {
 		super.clearGui();
 		this.table.clearModelData();
+
+        jobNameField.setText("");
+        pushGatewayHostField.setText("");
+        intervalField.setText("");
+        sendToPushGatewayCheckBox.setSelected(false);
+        updatePushGatewayFieldsState();
 	}
 
 
